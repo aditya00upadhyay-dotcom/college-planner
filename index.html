@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>My college planner</title>
+<meta name="claude:search" content="A student planner to mark class attendance present or absent for each subject, see the percentage against 75 percent, and keep a task list with due dates. Looks like a simple mobile app with two tabs.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* one narrow column, two tabs: attendance and tasks */
+:root{--bg:#eef1f8;--card:#fff;--fg:#17203a;--mut:#5b657f;--acc:#3347c4;--on:#fff;--ok:#17764a;--bad:#b3362c;--line:#d5daea}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11152a;--card:#1b2140;--fg:#e8ebf8;--mut:#a2abc9;--acc:#97a6ff;--on:#11152a;--ok:#5fd39a;--bad:#ff8d80;--line:#313a63;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#11152a;--card:#1b2140;--fg:#e8ebf8;--mut:#a2abc9;--acc:#97a6ff;--on:#11152a;--ok:#5fd39a;--bad:#ff8d80;--line:#313a63;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.5rem;margin:0 0 12px}
+[hidden]{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 12px;background:var(--card);color:var(--fg)}
+input{flex:1;min-width:0}
+button{cursor:pointer}button:disabled{opacity:.5}
+.primary,[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.tabs button{flex:1}
+form{margin:14px 0}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;min-width:0}
+.name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.pct{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut);font-size:.9rem}
+textarea{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 8px;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}label{display:block;margin-top:10px}a{color:var(--acc);overflow-wrap:anywhere}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.acts button{padding:10px 2px;font-size:.9rem}
+button{transition:transform .12s,background-color .2s;touch-action:manipulation}button:active:not(:disabled){transform:scale(.92)}
+.danger{background:var(--bad);border-color:var(--bad);color:var(--bg)}.pct{display:inline-block}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+main{padding-bottom:100px}
+.head{justify-content:space-between;flex-wrap:nowrap;margin-bottom:12px}.head h1{margin:0}#q{display:block;width:100%;box-sizing:border-box;margin-bottom:12px}
+#login{max-width:22rem;margin:auto;padding:48px 16px;display:grid;gap:10px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:8px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+nav button{flex:1;max-width:7rem;border:0;padding:6px 0;font-size:1.2rem}nav span{display:block;font-size:.75rem}
+.ringbox{flex-wrap:nowrap}.ringbox svg{flex:none;transform:rotate(-90deg)}circle{fill:none;stroke-width:10}.track{stroke:var(--line)}
+#ring{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid button{padding:14px 2px;font-size:.9rem}.grid b{display:block;font-size:1.6rem}
+@media (prefers-reduced-motion:reduce){#ring{transition:none}}
+.result{display:block;width:100%;text-align:left}
+.done .name{text-decoration:line-through;color:var(--mut)}
+</style>
+<form id="login"><h1>My college planner</h1>
+<input id="cid" placeholder="College ID (26ASETCSE… or 26SSBS…)" aria-label="College ID" maxlength="30" autocapitalize="characters">
+<input id="pw" type="password" placeholder="Password (6+ characters)" aria-label="Password">
+<input id="who" placeholder="Your name (only to register)" aria-label="Your name" maxlength="30">
+<p id="err" class="bad" role="alert"></p>
+<button class="primary">Log in</button><button type="button" id="reg">Register new account</button>
+<p class="mut">Unofficial student planner. The app admin can see your name, college ID and last login. Don't use your MyConnect password.</p></form>
+<main hidden>
+<div class="row head"><h1 id="title">Hello</h1><div class="row"><button id="out">Log out</button><button id="find" aria-label="Search" aria-expanded="false">🔍</button></div></div>
+<input id="q" type="search" placeholder="Search subjects, tasks, notes" aria-label="Search" hidden>
+<section id="home">
+<button id="adminbtn" hidden>👥 Admin: see students</button><div id="admin"></div>
+<div class="item row ringbox"><svg viewBox="0 0 100 100" width="96" height="96" aria-hidden="true"><circle cx="50" cy="50" r="42" class="track"/><circle cx="50" cy="50" r="42" id="ring" pathLength="100"/></svg><div class="name"><div id="all" class="pct">–</div><div id="allmsg" class="mut">Attendance</div></div></div>
+<div class="grid"><button data-go="subject"><b>✅</b>Attendance</button><button data-go="task"><b>📝</b>Tasks</button><button data-go="study"><b>📚</b>Study</button></div>
+</section>
+<form id="form" class="row">
+<input id="text" maxlength="80" required>
+<input id="due" type="date" aria-label="Due date" hidden>
+<button class="primary" id="add">Add</button>
+</form>
+<p id="note" class="mut">Loading your data…</p>
+<details id="course" class="item"><summary>Pick from my course list</summary><p class="mut">Tap the subjects you study.</p><div id="chips" class="row"></div></details>
+<div id="list"></div>
+<nav class="tabs" hidden><button id="tab-h" aria-pressed="true">🏠<span>Home</span></button><button id="tab-s" aria-pressed="false">✅<span>Attendance</span></button><button id="tab-t" aria-pressed="false">📝<span>Tasks</span></button><button id="tab-m" aria-pressed="false">📚<span>Study</span></button></nav>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let query="",shown="",tab="home",assets=null,drafts={},open={},items={},ready=false,col=null,queue={},pending={},armed=null,cache={},seen=false;
+const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const anim=(n,frames,ms)=>calm||!n.animate?null:n.animate(frames,{duration:ms,easing:"ease-out"});
+
+const COURSES=["Application Based Programming in Python","Basics of Electronics & Electrical Engineering","Basics of Electronics & Electrical Engineering Lab","Communicative English-II","Data Analysis using Python","Design and Creative Thinking Lab","Engineering Physics","Engineering Physics Lab","Environmental Science & Engineering","Ethical Hacking Essentials","Foundations of AI and FinTech","French Language-II","Fundamentals of Linux and Cloud Virtualization","Human Values and Professional Ethics","Indian Knowledge System","Introduction to AI","Introduction to AI & Its Tools","Introduction to AI&DS","Introduction to Data Structures","Probability & Statistics","Smart Waste Management System","Tool Based Frontend Engineering","UI Specialist"];
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(label,fn,cls){const b=el("button",cls,label);b.type="button";b.disabled=!ready;b.onclick=fn;return b}
+function save(id,data){
+  if(data)items[id]=data;else delete items[id];
+  render();
+  if(col){
+    pending[id]=(pending[id]||0)+1;
+    queue[id]=(queue[id]||Promise.resolve()).then(()=>data?col.doc(id).set(data):col.doc(id).delete())
+      .catch(()=>{$("note").textContent="Couldn't save that change. Check your internet and try again."})
+      .finally(()=>pending[id]--);
+  }else{try{localStorage.setItem("college-planner:"+(me?.id||""),JSON.stringify(items))}catch(e){}}
+}
+function remove(id){
+  const b=btn(armed===id?"Sure?":"Delete",async()=>{
+    if(armed!==id){armed=id;render();setTimeout(()=>{if(armed===id){armed=null;render()}},3000);return}
+    armed=null;b.disabled=true;
+    const out=anim(b.closest(".item"),[{opacity:1,transform:"none"},{opacity:0,transform:"translateX(60px)"}],220);
+    if(out)await out.finished.catch(()=>{});
+    (items[id]?.files||[]).forEach(f=>assets?.delete(f.id).catch(()=>{}));
+    save(id,null);
+  },armed===id?"danger":"");
+  return b;
+}
+function subject(id,s){
+  const d=el("div","item"),top=el("div","row"),total=s.p+s.a;
+  const pct=total?Math.round(s.p/total*1000)/10:null, good=4*s.p>=3*total;
+  top.append(el("span","name",s.name),el("span","pct "+(total?(good?"ok":"bad"):""),total?pct+"%":"–"));
+  let msg="No classes marked yet";
+  if(total){
+    if(good){const n=Math.floor((4*s.p-3*total)/3);msg=n?`You can miss ${n} more class${n>1?"es":""} and stay at 75%`:"Don't miss the next class"}
+    else{const n=3*total-4*s.p;msg=`Attend the next ${n} class${n>1?"es":""} to reach 75%`}
+  }
+  const mark=k=>()=>{const c=items[id];if(c)save(id,{...c,[k]:c[k]+1,last:[...(c.last||[]),k].slice(-20)})};
+  const acts=el("div","acts");
+  const undo=btn("Undo",()=>{const c=items[id],last=[...(c?.last||[])],k=last.pop();if(k)save(id,{...c,[k]:c[k]-1,last})});
+  if(!(s.last||[]).length)undo.disabled=true;
+  acts.append(btn("Present",mark("p"),"primary"),btn("Absent",mark("a")),undo,remove(id));
+  d.append(top,el("p","mut",`${s.p} present, ${s.a} absent. ${msg}`),acts);
+  return d;
+}
+function task(id,t){
+  const d=el("div","item row"+(t.done?" done":""));
+  const c=btn(t.done?"✓":"○",()=>save(id,{...t,done:!t.done}));
+  c.setAttribute("aria-label",t.done?"Mark not done":"Mark done");
+  const w=el("div","name",t.name);
+  if(t.due)w.append(el("div","mut","Due "+new Date(t.due+"T00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})));
+  d.append(c,w,remove(id));
+  return d;
+}
+function study(id,s){
+  const d=el("details","item");d.open=!!open[id];d.ontoggle=()=>open[id]=d.open;
+  d.append(el("summary",null,s.name));
+  const draft=drafts[id]||{};
+  const field=(key,title,hint)=>{
+    const l=el("label",null,title),t=el("textarea");t.rows=5;t.maxLength=20000;t.placeholder=hint;t.value=draft[key]??s[key]??"";t.disabled=!ready;
+    t.oninput=()=>(drafts[id]=drafts[id]||{})[key]=t.value;l.append(t);d.append(l);
+  };
+  field("syllabus","Syllabus","Unit 1: …");
+  field("notes","Notes and links","Important questions, YouTube links…");
+  d.append(btn("Save",()=>{const x=drafts[id];delete drafts[id];if(x)save(id,{...items[id],...x})},"primary"));
+  (s.files||[]).forEach(f=>{
+    const r=el("div","row"),a=el("a","name",f.name);a.href="/_blob/"+encodeURIComponent(f.id);a.target="_blank";
+    const x=btn("Remove",async()=>{
+      if(x.textContent==="Remove"){x.textContent="Tap again";return}
+      await assets?.delete(f.id).catch(()=>{});
+      save(id,{...items[id],files:(items[id].files||[]).filter(g=>g.id!==f.id)});
+    });
+    r.append(a,x);d.append(r);
+  });
+  if(assets){
+    const l=el("label",null,"Add a PDF or photo"),i=el("input");i.type="file";i.accept="application/pdf,image/*";
+    i.onchange=async()=>{
+      const file=i.files[0];if(!file)return;
+      $("note").textContent="Uploading…";
+      try{
+        const up=await assets.upload(file);
+        if(items[id])save(id,{...items[id],files:[...(items[id].files||[]),{id:up.id,name:file.name}]});
+        $("note").textContent="File added.";
+      }catch(e){$("note").textContent="Upload failed: "+(e.message||"try a smaller PDF or photo.")}
+    };
+    l.append(i);d.append(l);
+  }
+  return d;
+}
+function card(id,v){
+  const key=JSON.stringify([v,armed===id,ready]),old=cache[id];
+  if(old&&old.key===key)return old.node;
+  const node=subject(id,v);
+  cache[id]={key,node,data:JSON.stringify(v)};
+  return node;
+}
+function render(){
+  const rows=Object.entries(items).filter(([,v])=>(tab==="home"?query:v.kind===(tab==="study"?"subject":tab))&&(!query||[v.name,v.syllabus,v.notes].join(" ").toLowerCase().includes(query)));
+  rows.sort(([a,x],[b,y])=>tab==="task"?(x.done-y.done)||(x.due||"9999").localeCompare(y.due||"9999"):a.localeCompare(b));
+  const moved=[];
+  $("list").replaceChildren(...rows.map(([id,v])=>{
+    if(tab==="home"){const b=btn((v.kind==="task"?"📝 ":"📚 ")+v.name,()=>go(v.kind==="task"?"task":"study"),"item result");return b}
+    if(tab==="task")return task(id,v);
+    if(tab==="study")return study(id,v);
+    const old=cache[id],node=card(id,v);
+    if(!old&&seen)moved.push([node,"new"]);else if(old&&old.data!==cache[id].data)moved.push([node,"count"]);
+    return node;
+  }));
+  moved.forEach(([n,type])=>type==="new"?anim(n,[{opacity:0,transform:"translateY(14px)"},{opacity:1,transform:"none"}],260):anim(n.querySelector(".pct"),[{transform:"scale(1)"},{transform:"scale(1.35)"},{transform:"scale(1)"}],320));
+  if(ready)seen=true;
+  let p=0,t=0;Object.values(items).forEach(v=>{if(v.kind==="subject"){p+=v.p;t+=v.p+v.a}});
+  const pc=t?Math.round(p/t*1000)/10:0;
+  $("ring").style.strokeDashoffset=100-pc;$("ring").style.opacity=t?1:0;
+  $("all").textContent=t?pc+"%":"–";$("allmsg").textContent=t?`Attendance: ${p} of ${t} classes`:"Attendance: no classes marked yet";
+  const view=tab+":"+ready;
+  if(view!==shown){shown=view;[...(tab==="home"?$("home").querySelectorAll(".item,.grid button"):$("list").children)].forEach((n,i)=>{
+    if(!calm&&n.animate)n.animate([{opacity:0,transform:"translateY(18px)"},{opacity:1,transform:"none"}],{duration:320,delay:Math.min(i,8)*55,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"})})}
+  if(ready&&!rows.length&&(query||tab!=="home"))$("list").append(el("p","mut",query?"Nothing matches your search.":tab==="task"?"No tasks yet. Add an assignment or exam above.":tab==="study"?"Add a subject in the Attendance tab first.":"No subjects yet. Add your first one above, for example Maths."));
+  const s=tab==="subject";
+  const have=new Set(Object.values(items).filter(v=>v.kind==="subject").map(v=>v.name));
+  const left=COURSES.filter(n=>!have.has(n)&&n.toLowerCase().includes(query));
+  $("course").hidden=!s||!left.length;
+  $("chips").replaceChildren(...left.map(n=>btn("+ "+n,()=>save("c"+COURSES.indexOf(n),{kind:"subject",name:n,p:0,a:0,last:[]}))));$("form").hidden=tab==="study"||tab==="home";$("home").hidden=tab!=="home"||!!query;
+  $("text").placeholder=s?"Subject name":"New task";$("text").setAttribute("aria-label",$("text").placeholder);
+  $("due").hidden=s;$("add").disabled=!ready;
+  $("tab-h").setAttribute("aria-pressed",tab==="home");$("tab-s").setAttribute("aria-pressed",s);$("tab-t").setAttribute("aria-pressed",tab==="task");$("tab-m").setAttribute("aria-pressed",tab==="study");
+}
+function go(t){tab=t;query="";$("q").value="";$("q").hidden=true;$("find").setAttribute("aria-expanded",false);render();scrollTo({top:0,behavior:calm?"auto":"smooth"})}
+for(const [i,t] of [["tab-h","home"],["tab-s","subject"],["tab-t","task"],["tab-m","study"]])$(i).onclick=()=>go(t);
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
+$("find").onclick=()=>{
+  const q=$("q");q.hidden=!q.hidden;$("find").setAttribute("aria-expanded",!q.hidden);
+  if(q.hidden){q.value="";query="";render()}else{q.focus();anim(q,[{opacity:0,transform:"translateY(-10px)"},{opacity:1,transform:"none"}],220)}
+};
+$("q").oninput=e=>{query=e.target.value.trim().toLowerCase();render()};
+document.addEventListener("toggle",e=>{if(e.target.open&&e.isTrusted){const n=[...e.target.children].slice(1);n.forEach(c=>anim(c,[{opacity:0,transform:"translateY(-8px)"},{opacity:1,transform:"none"}],240))}},true);
+$("form").onsubmit=e=>{
+  e.preventDefault();
+  const name=$("text").value.trim();if(!name||!ready)return;
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  save(id,tab==="task"?{kind:"task",name,due:$("due").value,done:false}:{kind:"subject",name,p:0,a:0,last:[]});
+  e.target.reset();
+};
+function local(){
+  try{items=JSON.parse(localStorage.getItem("college-planner:"+(me?.id||"")))||{}}catch(e){}
+  ready=true;$("note").textContent="Saved only on this device.";render();
+}
+const ID=/^26(ASETCSE|SSBS)[A-Z0-9-]+$/,DOMAIN="@college-planner.example.com";
+let regName="",auth=null,fs=null;
+const say=t=>$("err").textContent=t;
+function creds(){
+  const id=$("cid").value.replace(/\s/g,"").toUpperCase(),pw=$("pw").value;
+  if(!ID.test(id)){say("Enter your full college ID, starting with 26ASETCSE or 26SSBS.");return null}
+  if(pw.length<6){say("Password needs at least 6 characters.");return null}
+  if(!auth){say("Can't connect. Check your internet and reload.");return null}
+  return [id.toLowerCase()+DOMAIN,pw];
+}
+const fail=e=>say(e.code==="auth/email-already-in-use"?"This ID is already registered. Tap Log in.":/invalid-credential|invalid-login|wrong-password|user-not-found/.test(e.code)?"Wrong college ID or password.":"Something went wrong: "+(e.code||e.message));
+$("login").onsubmit=e=>{e.preventDefault();const c=creds();if(c){say("Logging in…");auth.signInWithEmailAndPassword(...c).catch(fail)}};
+$("reg").onclick=()=>{const c=creds();if(!c)return;regName=$("who").value.trim();if(!regName)return say("Enter your name to register.");say("Creating account…");auth.createUserWithEmailAndPassword(...c).catch(fail)};
+$("out").onclick=()=>auth.signOut().then(()=>location.reload());
+$("adminbtn").onclick=async()=>{
+  const box=$("admin");box.textContent="Loading…";
+  try{
+    const snap=await fs.collection("users").orderBy("lastLogin","desc").get();
+    box.replaceChildren(el("p","mut",snap.docs.length+" students"),...snap.docs.map(d=>{
+      const u=d.data(),c=el("div","item");
+      c.append(el("div","name",u.name),el("div","mut",u.id+" · "+(u.lastLogin?u.lastLogin.toDate().toLocaleString("en-IN"):"")));
+      return c}));
+  }catch(e){box.textContent="Couldn't load: "+e.code}
+};
+async function enter(user){
+  const id=user.email.split("@")[0].toUpperCase(),ref=fs.collection("users").doc(user.uid);
+  let name=regName;
+  try{name=name||(await ref.get()).data()?.name||id;
+    await ref.set({name,id,lastLogin:firebase.firestore.FieldValue.serverTimestamp()})}
+  catch(e){say("Logged in, but the database refused access. Check the security rules.");return}
+  $("login").hidden=true;document.querySelector("main").hidden=false;document.querySelector("nav").hidden=false;
+  $("title").textContent="Hello "+name;
+  fs.collection("admins").doc(user.uid).get().then(d=>$("adminbtn").hidden=!d.exists).catch(()=>{});
+  col=ref.collection("items");
+  col.onSnapshot(snap=>{
+    if(!ready&&snap.metadata.fromCache&&snap.empty)return;
+    const next={};snap.docs.forEach(d=>next[d.id]=d.data());
+    for(const k in pending)if(pending[k]){if(items[k])next[k]=items[k];else delete next[k]}
+    items=next;ready=true;$("note").textContent="";render();
+  },()=>$("note").textContent="Your saved data couldn't be loaded.");
+}
+render();
+if(window.firebase){
+  firebase.initializeApp({apiKey:"AIzaSyCEuu1Y1LfwKtu1epxaOvaYvxZ2mU82W5Y",authDomain:"college-planner-d764a.firebaseapp.com",projectId:"college-planner-d764a",storageBucket:"college-planner-d764a.firebasestorage.app",messagingSenderId:"482612797036",appId:"1:482612797036:web:c8b719a1bccf6f2b154249"});
+  auth=firebase.auth();fs=firebase.firestore();
+  auth.onAuthStateChanged(u=>{if(u)enter(u)});
+}else say("Couldn't load. Check your internet and reload.");
+</script>
+
+</html>
